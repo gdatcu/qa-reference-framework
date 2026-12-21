@@ -47,10 +47,11 @@
       <version>${rest-assured.version}</version>
       <scope>test</scope>
     </dependency>
-    <!-- Declared explicitly: the tests use JsonPath directly, and rest-assured does not expose it at compile time -->
+    <!-- Declared explicitly: the tests use JsonPath directly, and rest-assured does not expose it at compile time.
+         Called json-path before REST Assured 7. -->
     <dependency>
       <groupId>io.rest-assured</groupId>
-      <artifactId>json-path</artifactId>
+      <artifactId>json-path-gpath</artifactId>
       <version>${rest-assured.version}</version>
       <scope>test</scope>
     </dependency>
@@ -80,6 +81,12 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.16.0</version>
+        <configuration>
+          <!-- Name each deprecated call, so library upgrades show exactly what to change -->
+          <compilerArgs>
+            <arg>-Xlint:deprecation</arg>
+          </compilerArgs>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
