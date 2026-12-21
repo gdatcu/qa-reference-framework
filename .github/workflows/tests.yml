@@ -162,7 +162,9 @@ jobs:
           cache: maven
       - name: Run against apps.qualiadept.eu
         if: steps.probe.outputs.ok == 'true'
-        run: mvn -B -ntp verify
+        # One request at a time: the shared hosting refuses bursts of connections from CI machines
+        # (the local copy in the other jobs can take parallel requests)
+        run: mvn -B -ntp verify -Djunit.jupiter.execution.parallel.enabled=false
       - name: Summary
         if: always() && steps.probe.outputs.ok == 'true'
         run: python3 ../.github/scripts/junit-summary.py "API tests on the live app" target/surefire-reports
