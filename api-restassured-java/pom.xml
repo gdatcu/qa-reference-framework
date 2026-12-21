@@ -47,6 +47,13 @@
       <version>${rest-assured.version}</version>
       <scope>test</scope>
     </dependency>
+    <!-- Declared explicitly: the tests use JsonPath directly, and rest-assured does not expose it at compile time -->
+    <dependency>
+      <groupId>io.rest-assured</groupId>
+      <artifactId>json-path</artifactId>
+      <version>${rest-assured.version}</version>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>io.rest-assured</groupId>
       <artifactId>json-schema-validator</artifactId>
