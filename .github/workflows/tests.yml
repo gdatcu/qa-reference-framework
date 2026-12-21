@@ -24,6 +24,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Compiles both projects without touching the practice app, so a broken build or a dependency
+  # upgrade problem shows up even on days when the app's host blocks CI machines.
+  compile:
+    name: Compile (no network calls to the app)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: UI · install and type check
+        working-directory: ui-playwright-ts
+        run: |
+          npm install --no-audit --no-fund
+          npx tsc --noEmit
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: API · compile the tests
+        working-directory: api-restassured-java
+        run: mvn -B -ntp test-compile
+
   # The practice app is on shared hosting with bot protection. When it blocks a CI machine, every
   # test would time out and the run would look like 40 broken tests. This check fails fast instead,
   # with a message that says what happened.
