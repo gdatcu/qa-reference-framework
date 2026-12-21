@@ -75,6 +75,21 @@
     </dependency>
   </dependencies>
 
+  <!-- Google's official mirror of Maven Central. GitHub's shared CI machines often get
+       "429 Too Many Requests" from repo.maven.apache.org; the mirror serves the same artifacts. -->
+  <repositories>
+    <repository>
+      <id>central</id>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>central</id>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </pluginRepository>
+  </pluginRepositories>
+
   <build>
     <plugins>
       <plugin>

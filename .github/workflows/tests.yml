@@ -106,8 +106,9 @@ jobs:
   api:
     name: API · REST Assured + Java
     # After the UI job, not at the same time: the practice app's host limits bursts of requests
-    needs: [reachable, ui]
-    if: ${{ !cancelled() && needs.reachable.result == 'success' }}
+    # Also after compile: it reuses the downloaded dependencies and skips if the build is broken
+    needs: [compile, reachable, ui]
+    if: ${{ !cancelled() && needs.compile.result == 'success' && needs.reachable.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
