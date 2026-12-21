@@ -34,8 +34,9 @@ OpenAPI 3.0 spec.
 - **Known bugs are tests, not comments.** Tests for open bugs are tagged `known-issue`. They are left
   out of the main run and run in their own job that is allowed to fail. When one passes, the bug
   is fixed: remove the tag.
-- **Tests that change shared data are opt-in.** The checkout test places a real order and lowers
-  the stock of the practice app, so it is tagged `writes` and runs only when started by hand.
+- **Tests that change data never touch shared data.** The checkout test places an order and lowers
+  the stock, so it is tagged `writes`. Locally it is opt-in; in CI it runs on every push against
+  the job's own copy of the app.
 
 ## Findings in the app under test
 
@@ -81,13 +82,21 @@ and weekly, so a change in the app shows up even when this repo doesn't change:
 1. **UI**: type check, then Playwright in Chromium and Firefox. The HTML report, traces and videos
    of failures are kept for 14 days.
 2. **API**: the default Maven run, with Surefire reports.
-3. **Known issues**: the `known-issue` tests, allowed to fail.
-4. **Checkout**: only when started by hand with *Run workflow* and *run_writes* ticked.
+3. **Checkout**: the `writes` tests.
+4. **Known issues**: the `known-issue` tests, allowed to fail.
+5. **Live app**: weekly and on demand, the API tests against apps.qualiadept.eu. Reported, never
+   blocking.
 
-The jobs run one after another, and each one sends one request at a time: the practice app is on
-shared hosting whose firewall refuses bursts of connections from CI machines. Each job writes a
-pass/fail table to the run's summary. Dependabot proposes monthly updates for
-npm, Maven and the GitHub Actions.
+**Each job tests its own copy of the app.** [`.github/actions/testaurant`](.github/actions/testaurant)
+checks out [testaurant-qa-playground](https://github.com/gdatcu/testaurant-qa-playground), loads its
+`seed.sql` (plus the exchange rates and photos the live copy has, in `ci-data.sql`) into the MySQL
+server of the CI machine, and serves it with PHP's built-in server at `http://127.0.0.1:8080/testaurant/`.
+Why: the live copy is on shared hosting whose bot protection sometimes answers CI machines with a
+challenge page or 403 instead of the app. With a local copy, a red run means a real failure, every
+run starts from the same data, and the checkout test can run every time.
+
+The jobs run in parallel. Each one writes a pass/fail table to the run's summary and keeps the app's
+PHP log. Dependabot proposes monthly updates for npm, Maven and the GitHub Actions.
 
 ---
 

@@ -4,74 +4,28 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Weekly, so a change in the app under test shows up even when this repo does not change
+  # Weekly: also picks up changes in the app under test, and checks the live copy
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
-    inputs:
-      run_writes:
-        description: "Also run the tests that place a real order in the practice app"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-# One run at a time across all branches and PRs: every run talks to the same practice app,
-# and its host blocks CI machines that open many connections at once.
 concurrency:
-  group: testaurant
-  cancel-in-progress: false
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every test job starts its own copy of the practice app on its CI machine
+# (.github/actions/testaurant), with fresh data. The tests never depend on the shared hosting of
+# apps.qualiadept.eu, whose bot protection sometimes blocks CI machines, and never change its data.
+env:
+  BASE_URL: http://127.0.0.1:8080/testaurant/
+  TESTAURANT_URL: http://127.0.0.1:8080/testaurant
 
 jobs:
-  # Compiles both projects without touching the practice app, so a broken build or a dependency
-  # upgrade problem shows up even on days when the app's host blocks CI machines.
-  compile:
-    name: Compile (no network calls to the app)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - name: UI · install and type check
-        working-directory: ui-playwright-ts
-        run: |
-          npm install --no-audit --no-fund
-          npx tsc --noEmit
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-      - name: API · compile the tests
-        working-directory: api-restassured-java
-        run: mvn -B -ntp test-compile
-
-  # The practice app is on shared hosting with bot protection. When it blocks a CI machine, every
-  # test would time out and the run would look like 40 broken tests. This check fails fast instead,
-  # with a message that says what happened.
-  reachable:
-    name: Practice app reachable from CI
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Probe the health endpoint
-        run: |
-          for i in 1 2 3; do
-            code=$(curl -4 -s -o body.txt -w '%{http_code}' --max-time 20 "https://apps.qualiadept.eu/testaurant/api/health" || echo 000)
-            if [ "$code" = "200" ] && grep -q '"ok":true' body.txt; then echo "Reachable (attempt $i)"; exit 0; fi
-            echo "Attempt $i: HTTP $code"; head -c 200 body.txt 2>/dev/null; echo; sleep 30
-          done
-          msg="The host of apps.qualiadept.eu refused or challenged this CI machine. Not a test failure: re-run the workflow later."
-          echo "::error title=Practice app not reachable::$msg"
-          { echo "### Practice app not reachable from CI"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
   ui:
     name: UI · Playwright + TypeScript
-    needs: reachable
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -79,6 +33,7 @@ jobs:
         working-directory: ui-playwright-ts
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/testaurant
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -93,7 +48,7 @@ jobs:
       - name: Summary
         if: always()
         run: python3 ../.github/scripts/junit-summary.py "UI tests" test-results/junit.xml
-      - name: Keep the report, traces and videos of failures
+      - name: Keep the report, traces, videos and the app's log
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -101,14 +56,11 @@ jobs:
           path: |
             ui-playwright-ts/playwright-report/
             ui-playwright-ts/test-results/
+            ${{ runner.temp }}/testaurant-php.log
           retention-days: 14
 
   api:
     name: API · REST Assured + Java
-    # After the UI job, not at the same time: the practice app's host limits bursts of requests
-    # Also after compile: it reuses the downloaded dependencies and skips if the build is broken
-    needs: [compile, reachable, ui]
-    if: ${{ !cancelled() && needs.compile.result == 'success' && needs.reachable.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -116,6 +68,7 @@ jobs:
         working-directory: api-restassured-java
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/testaurant
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -130,13 +83,34 @@ jobs:
         if: always()
         with:
           name: api-report
-          path: api-restassured-java/target/surefire-reports/
+          path: |
+            api-restassured-java/target/surefire-reports/
+            ${{ runner.temp }}/testaurant-php.log
           retention-days: 14
+
+  writes:
+    name: Checkout (places an order in the CI copy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api-restassured-java
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/testaurant
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Run
+        run: mvn -B -ntp test -Dgroups=writes -DexcludedGroups=
+      - name: Summary
+        if: always()
+        run: python3 ../.github/scripts/junit-summary.py "Checkout tests" target/surefire-reports
 
   known-issues:
     name: Known issues (expected to fail, not blocking)
-    needs: [reachable, api]
-    if: ${{ !cancelled() && needs.reachable.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     continue-on-error: true
@@ -145,6 +119,7 @@ jobs:
         working-directory: api-restassured-java
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/testaurant
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -156,23 +131,38 @@ jobs:
         if: always()
         run: python3 ../.github/scripts/junit-summary.py "Known issues (a failure here means the bug is still open)" target/surefire-reports
 
-  writes:
-    name: Checkout (places a real order)
-    if: github.event_name == 'workflow_dispatch' && inputs.run_writes
+  # Weekly and on demand: the read-only API tests against the live copy. Reported, never blocking:
+  # the hosting's bot protection sometimes refuses CI machines.
+  live:
+    name: Live app (weekly, not blocking)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    continue-on-error: true
+    env:
+      TESTAURANT_URL: https://apps.qualiadept.eu/testaurant
     defaults:
       run:
         working-directory: api-restassured-java
     steps:
       - uses: actions/checkout@v7
+      - name: Is the live app reachable from CI?
+        id: probe
+        run: |
+          code=$(curl -4 -s -o body.txt -w '%{http_code}' --max-time 20 "$TESTAURANT_URL/api/health" || echo 000)
+          if [ "$code" = "200" ] && grep -q '"ok":true' body.txt; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          msg="The hosting answered HTTP $code without the health JSON (bot protection). Live tests skipped."
+          echo "::warning title=Live app not reachable from CI::$msg"
+          { echo "### Live app not reachable from CI"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-java@v6
+        if: steps.probe.outputs.ok == 'true'
         with:
           distribution: temurin
           java-version: 21
           cache: maven
-      - name: Run
-        run: mvn -B -ntp test -Dgroups=writes -DexcludedGroups=
+      - name: Run against apps.qualiadept.eu
+        if: steps.probe.outputs.ok == 'true'
+        run: mvn -B -ntp verify
       - name: Summary
-        if: always()
-        run: python3 ../.github/scripts/junit-summary.py "Checkout tests" target/surefire-reports
+        if: always() && steps.probe.outputs.ok == 'true'
+        run: python3 ../.github/scripts/junit-summary.py "API tests on the live app" target/surefire-reports
