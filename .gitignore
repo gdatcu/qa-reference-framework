@@ -1,0 +1,9 @@
+node_modules/
+playwright-report/
+test-results/
+blob-report/
+target/
+.idea/
+*.iml
+.vscode/
+.DS_Store

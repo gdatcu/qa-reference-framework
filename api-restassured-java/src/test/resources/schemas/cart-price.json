@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["subtotal", "discount", "vat", "deliveryFee", "grandTotal", "baseCurrency", "currency"],
+  "properties": {
+    "subtotal": { "type": "number", "minimum": 0 },
+    "discount": { "type": "number", "minimum": 0 },
+    "vat": { "type": "number", "minimum": 0 },
+    "deliveryFee": { "type": "number", "minimum": 0 },
+    "grandTotal": { "type": "number", "minimum": 0 },
+    "baseCurrency": { "type": "string", "enum": ["RON"] },
+    "currency": { "type": "string", "enum": ["RON", "EUR", "USD"] }
+  }
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "case": "valid credentials",
+    "username": "testuser",
+    "password": "password123",
+    "outcome": "success",
+    "message": "Login successful! Welcome."
+  },
+  {
+    "case": "wrong password",
+    "username": "testuser",
+    "password": "wrong-password",
+    "outcome": "error",
+    "message": "Invalid username or password."
+  },
+  {
+    "case": "unknown user",
+    "username": "nobody",
+    "password": "password123",
+    "outcome": "error",
+    "message": "Invalid username or password."
+  },
+  {
+    "case": "empty fields",
+    "username": "",
+    "password": "",
+    "outcome": "error",
+    "message": "Invalid username or password."
+  },
+  {
+    "case": "username is case-sensitive",
+    "username": "TestUser",
+    "password": "password123",
+    "outcome": "error",
+    "message": "Invalid username or password."
+  },
+  {
+    "case": "password with a trailing space",
+    "username": "testuser",
+    "password": "password123 ",
+    "outcome": "error",
+    "message": "Invalid username or password."
+  }
+]

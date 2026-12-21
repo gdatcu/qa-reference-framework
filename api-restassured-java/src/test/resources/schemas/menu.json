@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "MenuQuery from the Testaurant OpenAPI 3.0 spec",
+  "type": "object",
+  "required": ["items", "page", "limit"],
+  "properties": {
+    "page": { "type": "integer" },
+    "limit": { "type": "integer" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "price", "vat_rate", "stock", "available"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "category": { "type": ["string", "null"] },
+          "price": { "type": "number" },
+          "vat_rate": { "type": "number" },
+          "stock": { "type": "integer" },
+          "available": { "type": "integer", "enum": [0, 1] },
+          "image_url": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

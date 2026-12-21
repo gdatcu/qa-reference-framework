@@ -1,0 +1,16 @@
+{
+  "name": "testaurant-ui-tests",
+  "private": true,
+  "description": "Playwright + TypeScript UI tests for the Testaurant practice app",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed --project=chromium",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.10.1",
+    "typescript": "5.6.3"
+  }
+}

@@ -1,0 +1,124 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Weekly, so a change in the app under test shows up even when this repo does not change
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      run_writes:
+        description: "Also run the tests that place a real order in the practice app"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    name: UI · Playwright + TypeScript
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ui-playwright-ts
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium firefox
+      - name: Run (Chromium and Firefox)
+        run: npx playwright test
+      - name: Summary
+        if: always()
+        run: python3 ../.github/scripts/junit-summary.py "UI tests" test-results/junit.xml
+      - name: Keep the report, traces and videos of failures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-report
+          path: |
+            ui-playwright-ts/playwright-report/
+            ui-playwright-ts/test-results/
+          retention-days: 14
+
+  api:
+    name: API · REST Assured + Java
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api-restassured-java
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Run (everything except known issues and tests that write)
+        run: mvn -B -ntp verify
+      - name: Summary
+        if: always()
+        run: python3 ../.github/scripts/junit-summary.py "API tests" target/surefire-reports
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: api-report
+          path: api-restassured-java/target/surefire-reports/
+          retention-days: 14
+
+  known-issues:
+    name: Known issues (expected to fail, not blocking)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: api-restassured-java
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Run the tests for open bugs
+        run: mvn -B -ntp test -Dgroups=known-issue -DexcludedGroups=
+      - name: Summary
+        if: always()
+        run: python3 ../.github/scripts/junit-summary.py "Known issues (a failure here means the bug is still open)" target/surefire-reports
+
+  writes:
+    name: Checkout (places a real order)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_writes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api-restassured-java
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Run
+        run: mvn -B -ntp test -Dgroups=writes -DexcludedGroups=
+      - name: Summary
+        if: always()
+        run: python3 ../.github/scripts/junit-summary.py "Checkout tests" target/surefire-reports
