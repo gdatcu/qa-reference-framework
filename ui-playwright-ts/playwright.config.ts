@@ -9,7 +9,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // No retries: a flaky test is a bug in the test or the app, and should be visible.
   retries: 0,
-  workers: process.env.CI ? 2 : undefined,
+  // The practice app's host refuses bursts of connections, so CI runs one test at a time.
+  workers: process.env.CI ? 1 : undefined,
   timeout: 30_000,
   expect: { timeout: 7_000 },
   reporter: [

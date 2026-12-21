@@ -84,7 +84,9 @@ and weekly, so a change in the app shows up even when this repo doesn't change:
 3. **Known issues**: the `known-issue` tests, allowed to fail.
 4. **Checkout**: only when started by hand with *Run workflow* and *run_writes* ticked.
 
-Each job writes a pass/fail table to the run's summary. Dependabot proposes monthly updates for
+The jobs run one after another, and each one sends one request at a time: the practice app is on
+shared hosting whose firewall refuses bursts of connections from CI machines. Each job writes a
+pass/fail table to the run's summary. Dependabot proposes monthly updates for
 npm, Maven and the GitHub Actions.
 
 ---

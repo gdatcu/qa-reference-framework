@@ -17,9 +17,11 @@ on:
 permissions:
   contents: read
 
+# One run at a time across all branches and PRs: every run talks to the same practice app,
+# and its host blocks CI machines that open many connections at once.
 concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: testaurant
+  cancel-in-progress: false
 
 jobs:
   ui:
@@ -57,6 +59,9 @@ jobs:
 
   api:
     name: API · REST Assured + Java
+    # After the UI job, not at the same time: the practice app's host limits bursts of requests
+    needs: ui
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -83,6 +88,8 @@ jobs:
 
   known-issues:
     name: Known issues (expected to fail, not blocking)
+    needs: api
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     continue-on-error: true
