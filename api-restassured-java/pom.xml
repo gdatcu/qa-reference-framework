@@ -86,6 +86,9 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.5.2</version>
         <configuration>
+          <!-- GitHub's runners have no IPv6 route; the app has an AAAA record, so connections
+               sometimes failed with "Network is unreachable". Tests use IPv4 only. -->
+          <argLine>-Djava.net.preferIPv4Stack=true</argLine>
           <groups>${groups}</groups>
           <excludedGroups>${excludedGroups}</excludedGroups>
           <systemPropertyVariables>
