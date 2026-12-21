@@ -24,8 +24,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The practice app is on shared hosting with bot protection. When it blocks a CI machine, every
+  # test would time out and the run would look like 40 broken tests. This check fails fast instead,
+  # with a message that says what happened.
+  reachable:
+    name: Practice app reachable from CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Probe the health endpoint
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -4 -s -o body.txt -w '%{http_code}' --max-time 20 "https://apps.qualiadept.eu/testaurant/api/health" || echo 000)
+            if [ "$code" = "200" ] && grep -q '"ok":true' body.txt; then echo "Reachable (attempt $i)"; exit 0; fi
+            echo "Attempt $i: HTTP $code"; head -c 200 body.txt 2>/dev/null; echo; sleep 30
+          done
+          msg="The host of apps.qualiadept.eu refused or challenged this CI machine. Not a test failure: re-run the workflow later."
+          echo "::error title=Practice app not reachable::$msg"
+          { echo "### Practice app not reachable from CI"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
   ui:
     name: UI · Playwright + TypeScript
+    needs: reachable
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -60,8 +81,8 @@ jobs:
   api:
     name: API · REST Assured + Java
     # After the UI job, not at the same time: the practice app's host limits bursts of requests
-    needs: ui
-    if: ${{ !cancelled() }}
+    needs: [reachable, ui]
+    if: ${{ !cancelled() && needs.reachable.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -88,8 +109,8 @@ jobs:
 
   known-issues:
     name: Known issues (expected to fail, not blocking)
-    needs: api
-    if: ${{ !cancelled() }}
+    needs: [reachable, api]
+    if: ${{ !cancelled() && needs.reachable.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     continue-on-error: true
