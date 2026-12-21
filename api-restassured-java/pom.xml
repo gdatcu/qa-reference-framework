@@ -17,10 +17,10 @@
     <groups></groups>
     <excludedGroups>known-issue,writes</excludedGroups>
 
-    <junit.version>5.11.3</junit.version>
-    <rest-assured.version>5.5.0</rest-assured.version>
-    <jackson.version>2.18.1</jackson.version>
-    <assertj.version>3.26.3</assertj.version>
+    <junit.version>6.1.3</junit.version>
+    <rest-assured.version>7.0.1</rest-assured.version>
+    <jackson.version>2.23.1</jackson.version>
+    <assertj.version>3.27.7</assertj.version>
   </properties>
 
   <dependencyManagement>
@@ -47,10 +47,11 @@
       <version>${rest-assured.version}</version>
       <scope>test</scope>
     </dependency>
-    <!-- Declared explicitly: the tests use JsonPath directly, and rest-assured does not expose it at compile time -->
+    <!-- Declared explicitly: the tests use JsonPath directly, and rest-assured does not expose it at compile time.
+         Called json-path before REST Assured 7. -->
     <dependency>
       <groupId>io.rest-assured</groupId>
-      <artifactId>json-path</artifactId>
+      <artifactId>json-path-gpath</artifactId>
       <version>${rest-assured.version}</version>
       <scope>test</scope>
     </dependency>
@@ -74,17 +75,40 @@
     </dependency>
   </dependencies>
 
+  <!-- Google's official mirror of Maven Central. GitHub's shared CI machines often get
+       "429 Too Many Requests" from repo.maven.apache.org; the mirror serves the same artifacts. -->
+  <repositories>
+    <repository>
+      <id>central</id>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>central</id>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </pluginRepository>
+  </pluginRepositories>
+
   <build>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.13.0</version>
+        <version>3.16.0</version>
+        <configuration>
+          <!-- Name each deprecated call, so library upgrades show exactly what to change -->
+          <compilerArgs>
+            <arg>-Xlint:deprecation</arg>
+            <!-- A deprecated call breaks the build, so it is fixed when it appears, not at the next major -->
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.5.2</version>
+        <version>3.7.0</version>
         <configuration>
           <!-- GitHub's runners have no IPv6 route; the app has an AAAA record, so connections
                sometimes failed with "Network is unreachable". Tests use IPv4 only. -->

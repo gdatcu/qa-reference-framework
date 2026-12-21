@@ -24,6 +24,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Compiles both projects without touching the practice app, so a broken build or a dependency
+  # upgrade problem shows up even on days when the app's host blocks CI machines.
+  compile:
+    name: Compile (no network calls to the app)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: UI · install and type check
+        working-directory: ui-playwright-ts
+        run: |
+          npm install --no-audit --no-fund
+          npx tsc --noEmit
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: API · compile the tests
+        working-directory: api-restassured-java
+        run: mvn -B -ntp test-compile
+
   # The practice app is on shared hosting with bot protection. When it blocks a CI machine, every
   # test would time out and the run would look like 40 broken tests. This check fails fast instead,
   # with a message that says what happened.
@@ -53,8 +78,8 @@ jobs:
       run:
         working-directory: ui-playwright-ts
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install
@@ -70,7 +95,7 @@ jobs:
         run: python3 ../.github/scripts/junit-summary.py "UI tests" test-results/junit.xml
       - name: Keep the report, traces and videos of failures
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ui-report
           path: |
@@ -81,16 +106,17 @@ jobs:
   api:
     name: API · REST Assured + Java
     # After the UI job, not at the same time: the practice app's host limits bursts of requests
-    needs: [reachable, ui]
-    if: ${{ !cancelled() && needs.reachable.result == 'success' }}
+    # Also after compile: it reuses the downloaded dependencies and skips if the build is broken
+    needs: [compile, reachable, ui]
+    if: ${{ !cancelled() && needs.compile.result == 'success' && needs.reachable.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
         working-directory: api-restassured-java
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -100,7 +126,7 @@ jobs:
       - name: Summary
         if: always()
         run: python3 ../.github/scripts/junit-summary.py "API tests" target/surefire-reports
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: api-report
@@ -118,8 +144,8 @@ jobs:
       run:
         working-directory: api-restassured-java
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -139,8 +165,8 @@ jobs:
       run:
         working-directory: api-restassured-java
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
