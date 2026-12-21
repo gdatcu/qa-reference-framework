@@ -10,6 +10,7 @@ import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -20,7 +21,7 @@ import static io.restassured.RestAssured.given;
  * build URLs or headers themselves.
  */
 public final class TestaurantClient {
-    private static final int TIMEOUT_MS = 15_000;
+    private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     static {
         // Request and response are printed only when an assertion fails, so passing runs stay quiet.
@@ -37,8 +38,8 @@ public final class TestaurantClient {
                 .setAccept(ContentType.JSON)
                 .setContentType(ContentType.JSON)
                 .setConfig(RestAssuredConfig.config().httpClient(HttpClientConfig.httpClientConfig()
-                        .setParam("http.connection.timeout", TIMEOUT_MS)
-                        .setParam("http.socket.timeout", TIMEOUT_MS)))
+                        .connectTimeout(TIMEOUT)
+                        .readTimeout(TIMEOUT)))
                 .build());
     }
 
