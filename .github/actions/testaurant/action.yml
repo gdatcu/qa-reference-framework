@@ -1,0 +1,85 @@
+name: Start Testaurant
+description: >
+  Runs a fresh copy of the Testaurant practice app on this CI machine (PHP built-in server and the
+  MySQL server that comes with GitHub's Ubuntu runners), so the tests never depend on the shared
+  hosting of apps.qualiadept.eu or change its data.
+inputs:
+  ref:
+    description: Branch, tag or commit of gdatcu/testaurant-qa-playground to test
+    default: main
+outputs:
+  url:
+    description: Base URL of the local copy (no trailing slash)
+    value: http://127.0.0.1:8080/testaurant
+runs:
+  using: composite
+  steps:
+    - name: Get the app
+      uses: actions/checkout@v7
+      with:
+        repository: gdatcu/testaurant-qa-playground
+        ref: ${{ inputs.ref }}
+        path: .testaurant/site/testaurant
+        persist-credentials: false
+
+    - name: PHP 8.3 with PDO MySQL
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: "8.3"
+        extensions: pdo_mysql
+        coverage: none
+
+    - name: Database
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo systemctl start mysql.service
+        for i in $(seq 1 30); do mysqladmin -uroot -proot ping --silent 2>/dev/null && break; sleep 1; done
+        sql() { mysql -uroot -proot -e "$1"; }
+        # Same relaxed SQL mode as typical shared hosting
+        sql "SET GLOBAL sql_mode='NO_ENGINE_SUBSTITUTION';"
+        sql "CREATE DATABASE testaurant CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+        sql "CREATE USER 'testaurant'@'127.0.0.1' IDENTIFIED WITH mysql_native_password BY 'testaurant';" \
+          || sql "CREATE USER 'testaurant'@'127.0.0.1' IDENTIFIED BY 'testaurant';"
+        sql "GRANT ALL PRIVILEGES ON testaurant.* TO 'testaurant'@'127.0.0.1'; FLUSH PRIVILEGES;"
+        mysql -uroot -proot testaurant < .testaurant/site/testaurant/api/seed.sql
+        mysql -uroot -proot testaurant < "$GITHUB_ACTION_PATH/ci-data.sql"
+
+    - name: Configure
+      shell: bash
+      run: |
+        set -euo pipefail
+        cat > .testaurant/site/testaurant/api/config.php <<'PHP'
+        <?php
+        return [
+          'db_host' => '127.0.0.1',
+          'db_name' => 'testaurant',
+          'db_user' => 'testaurant',
+          'db_pass' => 'testaurant',
+          'admin_api_key' => 'ci-admin-key',
+          'allow_origin' => '*',
+          'delivery_fee' => 12.00,
+          'base_currency' => 'RON',
+          'supported_currencies' => ['RON', 'EUR', 'USD'],
+        ];
+        PHP
+        # The pages default to the live API ("API base URL" field); point them at this copy instead
+        grep -rlZ 'https://apps.qualiadept.eu/testaurant' .testaurant/site --include='*.html' --include='*.js' \
+          | xargs -0 -r sed -i 's#https://apps.qualiadept.eu/testaurant#http://127.0.0.1:8080/testaurant#g'
+
+    - name: Start the server
+      shell: bash
+      env:
+        PHP_CLI_SERVER_WORKERS: "4"
+      run: |
+        set -euo pipefail
+        nohup php -S 127.0.0.1:8080 -t .testaurant/site "$GITHUB_ACTION_PATH/router.php" \
+          > "$RUNNER_TEMP/testaurant-php.log" 2>&1 &
+        for i in $(seq 1 30); do
+          curl -fsS http://127.0.0.1:8080/testaurant/api/health 2>/dev/null | grep -q '"ok":true' && break
+          sleep 1
+        done
+        # Health does not touch the database; the menu does
+        curl -fsS 'http://127.0.0.1:8080/testaurant/api/menu?limit=1' | grep -q '"items"' \
+          || { echo "::error title=Testaurant did not start::see the PHP log below"; cat "$RUNNER_TEMP/testaurant-php.log"; exit 1; }
+        echo "Testaurant is running at http://127.0.0.1:8080/testaurant/"

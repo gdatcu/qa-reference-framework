@@ -19,7 +19,8 @@ updates:
       api:
         patterns: ["*"]
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the step that starts the app in CI
+    directories: ["/", "/.github/actions/testaurant"]
     schedule:
       interval: monthly
     groups:

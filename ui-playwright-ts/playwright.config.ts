@@ -9,8 +9,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // No retries: a flaky test is a bug in the test or the app, and should be visible.
   retries: 0,
-  // The practice app's host refuses bursts of connections, so CI runs one test at a time.
-  workers: process.env.CI ? 1 : undefined,
+  // CI tests the job's own copy of the app (see .github/actions/testaurant), served by 4 PHP workers.
+  workers: process.env.CI ? 2 : undefined,
   timeout: 30_000,
   expect: { timeout: 7_000 },
   reporter: [
